@@ -1,0 +1,120 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: soar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-soar_db}
+      POSTGRES_USER: ${POSTGRES_USER:-soar_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soar_secure_pass_change_me}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - soar_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soar_user} -d ${POSTGRES_DB:-soar_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - soar-net
+
+  ingest-api:
+    build:
+      context: ./ingest-api
+      dockerfile: Dockerfile
+    container_name: soar-ingest-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-soar_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-soar_user}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-soar_secure_pass_change_me}
+      SOAR_ENGINE_URL: http://soar-engine:8000
+      SOAR_INTERNAL_API_KEY: ${SOAR_INTERNAL_API_KEY:-dev-soar-internal-key-change-in-prod}
+    ports:
+      - "${INGEST_API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    networks:
+      - soar-net
+
+  soar-engine:
+    build:
+      context: ./soar-engine
+      dockerfile: Dockerfile
+    container_name: soar-engine
+    restart: unless-stopped
+    depends_on:
+      ingest-api:
+        condition: service_healthy
+    environment:
+      INGEST_API_URL: http://ingest-api:8080
+      SOAR_INTERNAL_API_KEY: ${SOAR_INTERNAL_API_KEY:-dev-soar-internal-key-change-in-prod}
+      THREAT_INTEL_MODE: ${THREAT_INTEL_MODE:-mock}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      PLAYBOOKS_DIR: /app/playbooks
+      CONTAINMENT_LOG_PATH: /app/data/containment_rules.log
+    volumes:
+      - ./playbooks:/app/playbooks:ro
+      - soar_containment:/app/data
+    ports:
+      - "${SOAR_ENGINE_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - soar-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+        VITE_ENGINE_BASE_URL: ${VITE_ENGINE_BASE_URL:-http://localhost:8000}
+    container_name: soar-frontend
+    restart: unless-stopped
+    depends_on:
+      ingest-api:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    networks:
+      - soar-net
+
+  simulator:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    container_name: soar-simulator
+    profiles: ["simulator"]
+    depends_on:
+      ingest-api:
+        condition: service_healthy
+      soar-engine:
+        condition: service_healthy
+    environment:
+      INGEST_API_URL: http://ingest-api:8080
+    command: ["--scenario", "all", "--interval", "1.5"]
+    networks:
+      - soar-net
+
+volumes:
+  soar_pgdata:
+  soar_containment:
+
+networks:
+  soar-net:
+    driver: bridge

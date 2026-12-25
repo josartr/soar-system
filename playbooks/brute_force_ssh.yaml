@@ -1,0 +1,77 @@
+id: pb-brute-force-ssh
+name: "SSH Brute Force Automated Containment"
+version: "1.0"
+description: >
+  Evaluates repeated failed SSH authentication attempts (e.g., Wazuh / Red Hat auth.log),
+  enriches the attacker IP via Threat Intelligence, and automatically contains high-risk
+  sources while reducing alert fatigue for benign/internal traffic.
+author: "SOC Automation Engineering"
+mitre_attack:
+  tactic: "Credential Access"
+  technique_id: "T1110"
+  technique_name: "Brute Force"
+enabled: true
+
+trigger:
+  event_types:
+    - "SSH_BRUTE_FORCE"
+    - "AUTH_FAILURE_BURST"
+  source_systems:
+    - "WAZUH"
+    - "LINUX_AUTH"
+    - "FORTIGATE"
+    - "*"
+
+risk_scoring:
+  base_severity_bonus:
+    LOW: 5
+    MEDIUM: 15
+    HIGH: 25
+    CRITICAL: 35
+  abuseipdb_weight: 0.65
+  virustotal_weight: 0.35
+
+rules:
+  - name: "Low Risk - Informational / False Positive"
+    min_score: 0
+    max_score: 29
+    target_status: "FALSE_POSITIVE"
+    actions:
+      - type: "mark_false_positive"
+        params:
+          reason: "Risk score below threshold (<30); likely internal admin mistype or benign scanner."
+
+  - name: "Medium Risk - Analyst Triage & Notification"
+    min_score: 30
+    max_score: 70
+    target_status: "TRIAGED"
+    actions:
+      - type: "send_notification"
+        params:
+          channel: "soc-alerts"
+          severity: "WARNING"
+          message: "Suspicious SSH brute-force activity detected. Analyst review recommended."
+      - type: "create_ticket"
+        params:
+          queue: "SOC-Tier1"
+          priority: "MEDIUM"
+
+  - name: "High Risk - Automated IP Containment"
+    min_score: 71
+    max_score: 100
+    target_status: "CONTAINED"
+    actions:
+      - type: "block_ip"
+        params:
+          duration_hours: 24
+          firewall_profile: "fortigate-edge-ips"
+          reason: "Automated SOAR containment: high-confidence SSH brute-force source"
+      - type: "send_notification"
+        params:
+          channel: "soc-critical"
+          severity: "CRITICAL"
+          message: "CRITICAL SSH brute-force source automatically blocked at perimeter."
+      - type: "create_ticket"
+        params:
+          queue: "SOC-Tier2"
+          priority: "HIGH"

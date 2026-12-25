@@ -1,0 +1,78 @@
+id: pb-suspicious-ip
+name: "Suspicious IP & Network Reconnaissance Response"
+version: "1.0"
+description: >
+  Responds to port scans, IDS/IPS signatures (Suricata, FortiGate), and unauthorized
+  endpoint probing by correlating IP reputation and applying proportional containment.
+author: "SOC Automation Engineering"
+mitre_attack:
+  tactic: "Reconnaissance"
+  technique_id: "T1595"
+  technique_name: "Active Scanning"
+enabled: true
+
+trigger:
+  event_types:
+    - "PORT_SCAN"
+    - "SUSPICIOUS_IP"
+    - "IPS_SIGNATURE_MATCH"
+    - "WAF_SQLI_ATTEMPT"
+  source_systems:
+    - "SURICATA"
+    - "FORTIGATE"
+    - "WAF"
+    - "*"
+
+risk_scoring:
+  base_severity_bonus:
+    LOW: 0
+    MEDIUM: 10
+    HIGH: 20
+    CRITICAL: 30
+  abuseipdb_weight: 0.70
+  virustotal_weight: 0.30
+
+rules:
+  - name: "Low Risk - Log Only"
+    min_score: 0
+    max_score: 29
+    target_status: "FALSE_POSITIVE"
+    actions:
+      - type: "mark_false_positive"
+        params:
+          reason: "Source IP reputation is clean (<30). Logged for audit without analyst escalation."
+
+  - name: "Medium Risk - Alert SOC Channel"
+    min_score: 30
+    max_score: 70
+    target_status: "TRIAGED"
+    actions:
+      - type: "send_notification"
+        params:
+          channel: "soc-alerts"
+          severity: "WARNING"
+          message: "Suspicious IP reconnaissance detected. Monitor source activity."
+      - type: "create_ticket"
+        params:
+          queue: "SOC-Tier1"
+          priority: "MEDIUM"
+
+  - name: "High Risk - Block Perimeter & Escalate"
+    min_score: 71
+    max_score: 100
+    target_status: "CONTAINED"
+    actions:
+      - type: "block_ip"
+        params:
+          duration_hours: 48
+          firewall_profile: "iptables-dmz-drop"
+          reason: "Automated SOAR containment: malicious IP engaged in active scanning/exploitation"
+      - type: "send_notification"
+        params:
+          channel: "soc-critical"
+          severity: "CRITICAL"
+          message: "Malicious external IP contained automatically after reconnaissance/IPS alert."
+      - type: "create_ticket"
+        params:
+          queue: "SOC-Incident-Response"
+          priority: "CRITICAL"
