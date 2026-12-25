@@ -13,4 +13,4 @@ RUN addgroup -S soar && adduser -S soar -G soar
 COPY --from=build /app/target/ingest-api-*.jar app.jar
 USER soar
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
