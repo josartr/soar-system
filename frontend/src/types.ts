@@ -87,3 +87,37 @@ export interface PlaybookSummary {
     actions: string[]
   }[]
 }
+
+export interface ThreatIntelPayload {
+  mode: string
+  ip_address: string
+  abuseipdb_confidence: number
+  abuseipdb_reports: number
+  country_code: string
+  isp: string
+  is_tor: boolean
+  virustotal_malicious: number
+  virustotal_total: number
+  virustotal_score: number
+  file_hash_verdict: string | null
+  categories: string[]
+  cached?: boolean
+}
+
+export interface EngineStatus {
+  status: string
+  service: string
+  threat_intel_mode: string
+  live_keys_configured: {
+    abuseipdb: boolean
+    virustotal: boolean
+  }
+  webhooks_configured: {
+    discord: boolean
+    slack: boolean
+  }
+  cache_ttl_seconds: number
+  cache_entries: number
+  protected_ips: string[]
+  playbooks_loaded: number
+}

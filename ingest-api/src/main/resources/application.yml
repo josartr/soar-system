@@ -29,6 +29,7 @@ soar:
     expiration-check-ms: ${SOAR_CONTAINMENT_EXPIRATION_MS:60000}
   security:
     internal-api-key: ${SOAR_INTERNAL_API_KEY:dev-soar-internal-key-change-in-prod}
+    ingest-token: ${SOAR_INGEST_TOKEN:}
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
     protected-ips: ${SOAR_PROTECTED_IPS:127.0.0.1,::1,0.0.0.0,8.8.8.8,8.8.4.4,1.1.1.1}
 

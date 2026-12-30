@@ -46,11 +46,23 @@ def verify_internal_api_key(provided_key: Optional[str]) -> None:
 
 
 @app.get("/health")
+@app.get("/api/v1/engine/status")
 async def health() -> dict:
     return {
         "status": "UP",
         "service": "soar-engine",
         "threat_intel_mode": threat_intel_service.mode,
+        "live_keys_configured": {
+            "abuseipdb": bool(settings.abuseipdb_api_key.strip()),
+            "virustotal": bool(settings.virustotal_api_key.strip()),
+        },
+        "webhooks_configured": {
+            "discord": bool(settings.discord_webhook_url.strip()),
+            "slack": bool(settings.slack_webhook_url.strip()),
+        },
+        "cache_ttl_seconds": threat_intel_service.cache_ttl,
+        "cache_entries": threat_intel_service.cache_size,
+        "protected_ips": [p.strip() for p in settings.soar_protected_ips.split(",") if p.strip()],
         "playbooks_loaded": len(playbook_engine.playbooks),
     }
 

@@ -7,15 +7,17 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/blacklist")
-@Tag(name = "Containment Blacklist", description = "Automated firewall/IPS IP blocklist managed by SOAR playbooks and SOC analysts")
+@Tag(name = "Containment Blacklist", description = "Automated firewall/IPS IP blocklist and External Dynamic List (EDL) feed")
 public class BlacklistController {
 
     private final BlacklistService blacklistService;
@@ -30,6 +32,19 @@ public class BlacklistController {
             @RequestParam(defaultValue = "false") boolean activeOnly
     ) {
         return ResponseEntity.ok(blacklistService.listAll(activeOnly));
+    }
+
+    @GetMapping(value = "/feed.txt", produces = MediaType.TEXT_PLAIN_VALUE)
+    @Operation(
+            summary = "External Dynamic List (EDL) Firewall Threat Feed",
+            description = "Plain-text IP feed (one active blocked IP per line) consumable directly by FortiGate Threat Feeds, Palo Alto EDL, pfSense pfBlockerNG, and Linux ipset/nftables."
+    )
+    public ResponseEntity<String> getExternalDynamicListFeed() {
+        String body = blacklistService.listAll(true).stream()
+                .map(BlockedIp::getIpAddress)
+                .distinct()
+                .collect(Collectors.joining("\n"));
+        return ResponseEntity.ok(body.isEmpty() ? "" : body + "\n");
     }
 
     @PostMapping

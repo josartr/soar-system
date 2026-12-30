@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     soar_internal_api_key: str = "dev-soar-internal-key-change-in-prod"
     cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     soar_protected_ips: str = "127.0.0.1,::1,0.0.0.0,8.8.8.8,8.8.4.4,1.1.1.1"
-    threat_intel_mode: str = "mock"  # mock | live | hybrid
+    threat_intel_mode: str = "hybrid"  # hybrid | live | mock
+    threat_intel_cache_ttl_seconds: int = 300
     abuseipdb_api_key: str = ""
     virustotal_api_key: str = ""
     discord_webhook_url: str = ""

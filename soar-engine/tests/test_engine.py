@@ -12,16 +12,22 @@ PLAYBOOKS_PATH = str(Path(__file__).resolve().parents[2] / "playbooks")
 
 
 @pytest.mark.asyncio
-async def test_mock_threat_intel_known_malicious_and_private_ips():
-    service = ThreatIntelService(mode="mock")
+async def test_mock_and_hybrid_threat_intel_with_ttl_cache():
+    service = ThreatIntelService(mode="hybrid", cache_ttl_seconds=120)
 
-    malicious = await service.enrich("185.220.101.45")
-    assert malicious.abuseipdb_confidence >= 90
-    assert malicious.is_tor is True
+    first = await service.enrich("185.220.101.45")
+    assert first.abuseipdb_confidence >= 90
+    assert first.is_tor is True
+    assert first.cached is False
+
+    second = await service.enrich("185.220.101.45")
+    assert second.cached is True
+    assert service.cache_size >= 1
 
     internal = await service.enrich("192.168.10.25")
     assert internal.abuseipdb_confidence <= 10
     assert internal.country_code == "LOCAL"
+    assert internal.mode == "opsec-internal"
 
 
 @pytest.mark.asyncio

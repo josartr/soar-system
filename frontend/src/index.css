@@ -2,7 +2,493 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   Mini-SOAR Ergonomic Design System (Low-Halation Dark & Daylight Light)
+   Engineered for extended SOC monitoring shifts with WCAG AA+ legibility,
+   zero neon glare, zero purple-on-dark, and strict semantic color hierarchy.
+   ========================================================================== */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: hsl(220, 18%, 9%);
+  --bg-sidebar: hsl(220, 18%, 11%);
+  --bg-surface: hsl(220, 16%, 13%);
+  --bg-surface-elevated: hsl(220, 16%, 16%);
+  --bg-surface-hover: hsl(220, 15%, 18%);
+  --bg-input: hsl(220, 18%, 10%);
+
+  --border-subtle: hsl(220, 14%, 19%);
+  --border-strong: hsl(220, 14%, 25%);
+
+  /* Off-white primary text avoids astigmatism halation on dark surfaces */
+  --text-primary: hsl(216, 24%, 91%);
+  --text-secondary: hsl(216, 14%, 67%);
+  --text-muted: hsl(216, 11%, 50%);
+
+  /* Calm Sage-Teal brand operational accent */
+  --accent: hsl(172, 62%, 46%);
+  --accent-strong: hsl(172, 66%, 38%);
+  --accent-soft: hsla(172, 62%, 46%, 0.13);
+
+  /* Semantic SOC tones */
+  --danger: hsl(4, 74%, 62%);
+  --danger-soft: hsla(4, 74%, 58%, 0.14);
+  --warning: hsl(36, 84%, 60%);
+  --warning-soft: hsla(36, 84%, 56%, 0.14);
+  --success: hsl(158, 60%, 50%);
+  --success-soft: hsla(158, 60%, 46%, 0.14);
+  --info: hsl(206, 78%, 62%);
+  --info-soft: hsla(206, 78%, 56%, 0.14);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px rgba(0, 0, 0, 0.14);
+  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: hsl(216, 22%, 96%);
+  --bg-sidebar: hsl(216, 20%, 98%);
+  --bg-surface: hsl(0, 0%, 100%);
+  --bg-surface-elevated: hsl(216, 24%, 97%);
+  --bg-surface-hover: hsl(216, 22%, 94%);
+  --bg-input: hsl(216, 20%, 98%);
+
+  --border-subtle: hsl(216, 18%, 88%);
+  --border-strong: hsl(216, 16%, 79%);
+
+  --text-primary: hsl(220, 26%, 14%);
+  --text-secondary: hsl(218, 15%, 38%);
+  --text-muted: hsl(218, 12%, 53%);
+
+  --accent: hsl(173, 76%, 30%);
+  --accent-strong: hsl(173, 80%, 25%);
+  --accent-soft: hsla(173, 76%, 30%, 0.1);
+
+  --danger: hsl(4, 70%, 46%);
+  --danger-soft: hsla(4, 74%, 50%, 0.1);
+  --warning: hsl(32, 86%, 39%);
+  --warning-soft: hsla(35, 88%, 50%, 0.12);
+  --success: hsl(158, 70%, 30%);
+  --success-soft: hsla(158, 64%, 40%, 0.11);
+  --info: hsl(206, 80%, 40%);
+  --info-soft: hsla(206, 80%, 48%, 0.11);
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-drawer: -12px 0 36px rgba(15, 23, 42, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
-  background-color: #020617;
-  color: #f1f5f9;
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shell Layout */
+.soc-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg-canvas);
+}
+
+.soc-sidebar {
+  width: 248px;
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 14px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.soc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.soc-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 14px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.soc-content {
+  padding: 24px 28px 48px;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Surfaces & Cards */
+.soc-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.soc-subsurface {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+/* Navigation Links */
+.soc-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+  text-align: left;
+}
+
+.soc-nav-item:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.soc-nav-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.soc-nav-count {
+  font-size: 0.72rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.soc-nav-item.active .soc-nav-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+/* Buttons & Controls */
+.soc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+
+.soc-btn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.soc-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.soc-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.soc-btn-primary {
+  background: var(--accent-strong);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.soc-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.soc-input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 0.8125rem;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.soc-input:focus {
+  border-color: var(--accent);
+}
+
+/* Segmented Filter Pills */
+.soc-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.soc-segment-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.soc-segment-btn:hover {
+  color: var(--text-primary);
+}
+
+.soc-segment-btn.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Semantic Status & Severity Pills (Muted background + crisp dot, zero neon border) */
+.soc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.soc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.tone-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.tone-danger .soc-dot {
+  background: var(--danger);
+}
+
+.tone-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.tone-warning .soc-dot {
+  background: var(--warning);
+}
+
+.tone-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.tone-success .soc-dot {
+  background: var(--success);
+}
+
+.tone-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.tone-info .soc-dot {
+  background: var(--info);
+}
+
+.tone-neutral {
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+}
+.tone-neutral .soc-dot {
+  background: var(--text-muted);
+}
+
+/* Data Table Ergonomics */
+.soc-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.84rem;
+}
+
+.soc-table th {
+  padding: 11px 16px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  white-space: nowrap;
+}
+
+.soc-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.soc-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.soc-table tbody tr.clickable {
+  cursor: pointer;
+}
+
+.soc-table tbody tr.clickable:hover {
+  background: var(--bg-surface-hover);
+}
+
+.soc-table tbody tr.selected {
+  background: var(--accent-soft);
+}
+
+.soc-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Slide-Over Inspector Drawer */
+.soc-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(9, 12, 18, 0.28);
+  display: flex;
+  justify-content: flex-end;
+  animation: fadeIn 150ms ease-out;
+}
+
+.soc-drawer {
+  width: 100%;
+  max-width: 580px;
+  height: 100%;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-drawer);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: slideInRight 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(28px); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* Progress / Risk Meter */
+.soc-meter-track {
+  width: 100%;
+  height: 6px;
+  background: var(--bg-input);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.soc-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 260ms ease;
+}
+
+/* Responsive Tablet & Mobile Adaptation */
+@media (max-width: 960px) {
+  .soc-shell {
+    flex-direction: column;
+  }
+  .soc-sidebar {
+    width: 100%;
+    height: auto;
+    position: static;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 14px 16px;
+    gap: 12px;
+  }
+  .soc-nav-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .soc-nav-item {
+    width: auto;
+  }
+  .soc-topbar,
+  .soc-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
 }

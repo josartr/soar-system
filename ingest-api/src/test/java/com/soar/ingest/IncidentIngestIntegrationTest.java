@@ -197,4 +197,71 @@ class IncidentIngestIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("Anti-Self-DoS")));
     }
+
+    @Test
+    void shouldIngestNativeWazuhAndSuricataWebhooksAndExposeEdlFeed() throws Exception {
+        String wazuhJson = """
+                {
+                  "rule": {
+                    "id": "5712",
+                    "level": 10,
+                    "description": "sshd: brute force trying to get access to the system.",
+                    "groups": ["syslog", "sshd", "authentication_failures"]
+                  },
+                  "agent": { "id": "014", "name": "ubuntu-prod-db01" },
+                  "data": { "srcip": "45.155.205.233" },
+                  "full_log": "Dec 30 20:14:11 ubuntu-prod-db01 sshd[2410]: Failed password for invalid user postgres from 45.155.205.233 port 44120 ssh2"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/webhooks/wazuh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(wazuhJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sourceSystem").value("WAZUH"))
+                .andExpect(jsonPath("$.eventType").value("SSH_BRUTE_FORCE"))
+                .andExpect(jsonPath("$.severity").value("HIGH"))
+                .andExpect(jsonPath("$.targetHost").value("ubuntu-prod-db01"))
+                .andExpect(jsonPath("$.sourceIp").value("45.155.205.233"));
+
+        String suricataEveJson = """
+                {
+                  "event_type": "alert",
+                  "src_ip": "194.26.135.10",
+                  "dest_ip": "10.20.1.15",
+                  "dest_port": 443,
+                  "alert": {
+                    "gid": 1,
+                    "signature_id": 2024897,
+                    "rev": 3,
+                    "signature": "ET WEB_SERVER SQL Injection Attempt",
+                    "category": "Web Application Attack",
+                    "severity": 1
+                  }
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/webhooks/suricata")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(suricataEveJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sourceSystem").value("SURICATA"))
+                .andExpect(jsonPath("$.eventType").value("WAF_SQLI_ATTEMPT"))
+                .andExpect(jsonPath("$.severity").value("CRITICAL"));
+
+        // Register blocked IP and verify plain-text Firewall EDL feed
+        BlockIpRequest edlBlock = new BlockIpRequest(
+                "45.155.205.233", "Wazuh SSH containment", "fortigate-edl", null, null, 48
+        );
+        mockMvc.perform(post("/api/v1/blacklist")
+                        .header("X-API-Key", TEST_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(edlBlock)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/blacklist/feed.txt"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                .andExpect(content().string(containsString("45.155.205.233")));
+    }
 }

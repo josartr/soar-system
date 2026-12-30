@@ -1,0 +1,9 @@
+<!-- Add inside <ossec_config> on your Wazuh Manager (/var/ossec/etc/ossec.conf) -->
+<integration>
+  <name>custom-soar</name>
+  <hook_url>http://SOAR_HOST_IP:8080/api/v1/webhooks/wazuh</hook_url>
+  <api_key>YOUR_SOAR_INGEST_TOKEN_OR_none</api_key>
+  <level>7</level>
+  <group>sshd,authentication_failures,syscheck,web,attack,ids</group>
+  <alert_format>json</alert_format>
+</integration>

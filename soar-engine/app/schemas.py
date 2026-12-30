@@ -56,6 +56,7 @@ class ThreatIntelReport(BaseModel):
     virustotal_score: int = Field(default=0, ge=0, le=100)
     file_hash_verdict: Optional[str] = None
     categories: list[str] = Field(default_factory=list)
+    cached: bool = False
 
 
 class ActionResult(BaseModel):

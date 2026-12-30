@@ -1,4 +1,13 @@
-import { BlockedIp, Incident, IncidentStatus, PagedIncidents, PlaybookSummary, Severity, SocMetrics } from './types'
+import {
+  BlockedIp,
+  EngineStatus,
+  Incident,
+  IncidentStatus,
+  PagedIncidents,
+  PlaybookSummary,
+  Severity,
+  SocMetrics,
+} from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 const ENGINE_BASE = import.meta.env.VITE_ENGINE_BASE_URL ?? ''
@@ -24,7 +33,7 @@ export const api = {
     if (params.severity) q.set('severity', params.severity)
     if (params.sourceIp) q.set('sourceIp', params.sourceIp)
     q.set('page', String(params.page ?? 0))
-    q.set('size', String(params.size ?? 25))
+    q.set('size', String(params.size ?? 30))
     return requestJson<PagedIncidents>(`${API_BASE}/api/v1/incidents?${q.toString()}`)
   },
 
@@ -33,7 +42,7 @@ export const api = {
   updateIncidentStatus: (id: string, status: IncidentStatus, note: string) =>
     requestJson<Incident>(`${API_BASE}/api/v1/incidents/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status, actor: 'soc-analyst-ui', note }),
+      body: JSON.stringify({ status, actor: 'analista-soc', note }),
     }),
 
   reprocessIncident: (id: string) =>
@@ -55,7 +64,25 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  ingestWazuhWebhook: (payload: Record<string, unknown>) =>
+    requestJson<Incident>(`${API_BASE}/api/v1/webhooks/wazuh`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  ingestSuricataWebhook: (payload: Record<string, unknown>) =>
+    requestJson<Incident>(`${API_BASE}/api/v1/webhooks/suricata`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   listBlacklist: () => requestJson<BlockedIp[]>(`${API_BASE}/api/v1/blacklist`),
+
+  getEdlFeedText: async (): Promise<string> => {
+    const res = await fetch(`${API_BASE}/api/v1/blacklist/feed.txt`)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return res.text()
+  },
 
   unblockIp: (id: string) =>
     requestJson<BlockedIp>(`${API_BASE}/api/v1/blacklist/${id}`, {
@@ -64,4 +91,6 @@ export const api = {
 
   listPlaybooks: () =>
     requestJson<{ count: number; playbooks: PlaybookSummary[] }>(`${ENGINE_BASE}/api/v1/playbooks`),
+
+  getEngineStatus: () => requestJson<EngineStatus>(`${ENGINE_BASE}/api/v1/engine/status`),
 }

@@ -14,6 +14,7 @@ Plataforma **Mini-SOAR distribuida** desarrollada como proyecto de ingeniería d
 > **Ingesta Transaccional → Enriquecimiento (Threat Intelligence) → Evaluación de Playbooks YAML (MITRE ATT&CK) → Contención Proporcional con Guardrails Anti-Self-DoS → Auditoría Forense y Dashboard en Tiempo Real.**
 
 Documentación técnica complementaria:
+- [**Guía de Despliegue e Integración en Entorno Real (`integrations/README.md`)**](integrations/README.md) *(Wazuh Manager, Suricata EVE, Agente Linux SSH y Firewalls FortiGate / `ipset` vía EDL)*
 - [**Arquitectura Detallada, Diagramas C4/Secuencia/ER y ADRs (`docs/ARCHITECTURE.md`)**](docs/ARCHITECTURE.md)
 - [**Modelo de Amenazas STRIDE y Esquema de Seguridad (`SECURITY.md`)**](SECURITY.md)
 
@@ -119,17 +120,21 @@ Los playbooks declarativos en [`playbooks/`](playbooks/) (`brute_force_ssh.yaml`
 
 | Método | Endpoint | Servicio | Seguridad | Descripción |
 | :--- | :--- | :--- | :---: | :--- |
-| `POST` | `/api/v1/alerts` | `ingest-api` | Validación Bean | Ingesta de alertas JSON (valida IPv4/IPv6 offline y hash hex) |
+| `POST` | `/api/v1/alerts` | `ingest-api` | Validación Bean | Ingesta normalizada JSON (valida IPv4/IPv6 offline y hash hex) |
+| `POST` | `/api/v1/webhooks/wazuh` | `ingest-api` | `X-Ingest-Token` opc. | Receptor nativo de alertas **Wazuh Manager** (`ossec.conf` Integrator) |
+| `POST` | `/api/v1/webhooks/suricata` | `ingest-api` | `X-Ingest-Token` opc. | Receptor nativo de eventos **Suricata EVE JSON** |
 | `GET` | `/api/v1/incidents` | `ingest-api` | Público UI | Listado paginado con filtros por `status`, `severity`, `sourceIp` y `eventType` |
 | `GET` | `/api/v1/incidents/{id}` | `ingest-api` | Público UI | Detalle enriquecido, acciones ejecutadas y línea de tiempo de auditoría |
 | `PATCH` | `/api/v1/incidents/{id}/enrichment` | `ingest-api` | `X-API-Key` | Callback interno en tiempo constante desde `soar-engine` |
 | `POST` | `/api/v1/incidents/{id}/reprocess` | `ingest-api` | Público UI | Re-evalúa un incidente contra los playbooks activos |
-| `PATCH` | `/api/v1/incidents/{id}/status` | `ingest-api` | Público UI | Override manual del analista SOC con trazabilidad en `audit_logs` |
+| `PATCH` | `/api/v1/incidents/{id}/status` | `ingest-api` | Público UI | Override manual del analista SOC con nota forense en `audit_logs` |
 | `GET` | `/api/v1/blacklist` | `ingest-api` | Público UI | Lista de IPs bloqueadas, comandos de firewall y expiración TTL |
+| `GET` | `/api/v1/blacklist/feed.txt` | `ingest-api` | Público EDL | **External Dynamic List (`text/plain`)** para FortiGate, Palo Alto, pfSense e `ipset` |
 | `POST` | `/api/v1/blacklist` | `ingest-api` | `X-API-Key` | Registra bloqueo perimetral validando guardián Anti-Self-DoS |
 | `DELETE` | `/api/v1/blacklist/{id}` | `ingest-api` | Público UI | Desbloqueo manual de IP con registro en auditoría |
 | `GET` | `/api/v1/metrics` | `ingest-api` | Público UI | KPIs del SOC (MTTR en ms, tasa de automatización, top atacantes) |
 | `GET` | `/api/v1/playbooks` | `soar-engine` | Público UI | Estructura y reglas de los playbooks YAML cargados |
+| `GET` | `/api/v1/engine/status` | `soar-engine` | Público UI | Estado del modo `hybrid`, caché TTL, protección OPSEC e IPs protegidas |
 | `POST` | `/api/v1/playbooks/reload` | `soar-engine` | `X-API-Key` | Recarga en caliente de archivos YAML sin reiniciar el motor |
 
 ---
