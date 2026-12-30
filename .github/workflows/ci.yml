@@ -67,3 +67,5 @@ jobs:
       - name: Validate YAML playbooks syntax
         run: |
           python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('playbooks/*.yaml')]; print('All playbooks valid YAML')"
+      - name: Validate demo script syntax
+        run: bash -n scripts/demo.sh

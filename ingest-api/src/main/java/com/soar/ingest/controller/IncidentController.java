@@ -69,6 +69,12 @@ public class IncidentController {
         return ResponseEntity.ok(incidentService.updateStatus(id, request));
     }
 
+    @PostMapping("/incidents/{id}/reprocess")
+    @Operation(summary = "Re-run SOAR orchestration", description = "Re-dispatches an incident to the SOAR Engine for Threat Intel enrichment and playbook evaluation.")
+    public ResponseEntity<IncidentResponse> reprocessIncident(@PathVariable UUID id) {
+        return ResponseEntity.ok(incidentService.reprocessIncident(id));
+    }
+
     @GetMapping("/metrics")
     @Operation(summary = "Get SOC KPIs", description = "Returns aggregated counts, MTTR/automation time, automation rate, and top attacking IPs.")
     public ResponseEntity<SocMetricsResponse> getMetrics() {

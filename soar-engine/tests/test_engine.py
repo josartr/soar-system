@@ -75,7 +75,17 @@ def test_fastapi_endpoints_and_api_key_protection():
     assert playbooks.status_code == 200
     assert playbooks.json()["count"] >= 3
 
-    # Missing API key -> 401
+    # Reload endpoint without API key -> 401
+    unauth_reload = client.post("/api/v1/playbooks/reload")
+    assert unauth_reload.status_code == 401
+
+    auth_reload = client.post(
+        "/api/v1/playbooks/reload",
+        headers={"X-API-Key": settings.soar_internal_api_key},
+    )
+    assert auth_reload.status_code == 200
+
+    # Orchestrate without API key -> 401
     unauth = client.post(
         "/api/v1/orchestrate",
         json={
@@ -104,3 +114,57 @@ def test_fastapi_endpoints_and_api_key_protection():
     body = ok.json()
     assert 30 <= body["risk_score"] <= 70
     assert body["target_status"] == "TRIAGED"
+
+
+def test_anti_ssrf_input_validation_and_anti_self_dos_guardrail():
+    client = TestClient(app)
+    headers = {"X-API-Key": settings.soar_internal_api_key}
+
+    # Path traversal in file_hash must be rejected with 422
+    bad_hash = client.post(
+        "/api/v1/orchestrate",
+        headers=headers,
+        json={
+            "incident_id": "00000000-0000-0000-0000-000000000005",
+            "source_system": "EDR",
+            "event_type": "MALWARE_DETECTED",
+            "source_ip": "194.26.135.10",
+            "file_hash": "../ip_addresses/127.0.0.1",
+            "severity": "CRITICAL",
+        },
+    )
+    assert bad_hash.status_code == 422
+
+    # Malformed IPv6 must be rejected with 422
+    bad_ip = client.post(
+        "/api/v1/orchestrate",
+        headers=headers,
+        json={
+            "incident_id": "00000000-0000-0000-0000-000000000006",
+            "source_system": "SURICATA",
+            "event_type": "PORT_SCAN",
+            "source_ip": ":::::::",
+            "severity": "HIGH",
+        },
+    )
+    assert bad_ip.status_code == 422
+
+    # Spoofed critical DNS IP 8.8.8.8 + EICAR hash -> CONTAINED status, but block_ip is skipped_protected
+    guarded = client.post(
+        "/api/v1/orchestrate",
+        headers=headers,
+        json={
+            "incident_id": "00000000-0000-0000-0000-000000000007",
+            "source_system": "EDR",
+            "event_type": "MALWARE_DETECTED",
+            "source_ip": "8.8.8.8",
+            "file_hash": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+            "severity": "CRITICAL",
+        },
+    )
+    assert guarded.status_code == 200
+    result = guarded.json()
+    assert result["target_status"] == "CONTAINED"
+    block_actions = [a for a in result["actions_taken"] if a["action_type"] == "block_ip"]
+    assert len(block_actions) == 1
+    assert block_actions[0]["status"] == "skipped_protected"

@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import time
@@ -25,16 +26,23 @@ app = FastAPI(
     version="1.0.0",
 )
 
+allowed_origins = [o.strip() for o in settings.cors_allowed_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins or ["http://localhost:5173"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept", "X-API-Key"],
 )
 
 threat_intel_service = ThreatIntelService()
 playbook_engine = PlaybookEngine(settings.playbooks_dir)
 response_executor = ResponseExecutor()
+
+
+def verify_internal_api_key(provided_key: Optional[str]) -> None:
+    expected = settings.soar_internal_api_key
+    if not provided_key or not expected or not hmac.compare_digest(provided_key, expected):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
 
 
 @app.get("/health")
@@ -56,7 +64,10 @@ async def list_playbooks() -> dict:
 
 
 @app.post("/api/v1/playbooks/reload")
-async def reload_playbooks() -> dict:
+async def reload_playbooks(
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+) -> dict:
+    verify_internal_api_key(x_api_key)
     playbook_engine.reload()
     return {"status": "reloaded", "count": len(playbook_engine.playbooks)}
 
@@ -66,8 +77,7 @@ async def orchestrate(
     request: OrchestrateRequest,
     x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
 ) -> OrchestrationResult:
-    if x_api_key != settings.soar_internal_api_key:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+    verify_internal_api_key(x_api_key)
 
     start = time.perf_counter()
 

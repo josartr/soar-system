@@ -7,6 +7,8 @@ class Settings(BaseSettings):
 
     ingest_api_url: str = "http://localhost:8080"
     soar_internal_api_key: str = "dev-soar-internal-key-change-in-prod"
+    cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    soar_protected_ips: str = "127.0.0.1,::1,0.0.0.0,8.8.8.8,8.8.4.4,1.1.1.1"
     threat_intel_mode: str = "mock"  # mock | live | hybrid
     abuseipdb_api_key: str = ""
     virustotal_api_key: str = ""

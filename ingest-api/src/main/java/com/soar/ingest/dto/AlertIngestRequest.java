@@ -1,6 +1,7 @@
 package com.soar.ingest.dto;
 
 import com.soar.ingest.model.Severity;
+import com.soar.ingest.validation.ValidIpAddress;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -16,16 +17,17 @@ public record AlertIngestRequest(
         String eventType,
 
         @NotBlank(message = "sourceIp is required")
-        @Pattern(
-                regexp = "^((25[0-5]|(2[0-4]|1\\d|[1-9]|)\\d)\\.?\\b){4}$|^([0-9a-fA-F:]+)$",
-                message = "sourceIp must be a valid IPv4 or IPv6 address"
-        )
+        @ValidIpAddress(message = "sourceIp must be a valid IPv4 or IPv6 address")
         String sourceIp,
 
         @Size(max = 128)
         String targetHost,
 
         @Size(max = 128)
+        @Pattern(
+                regexp = "^$|^[a-fA-F0-9]{32,128}$",
+                message = "fileHash must be a valid hexadecimal hash (MD5, SHA-1, SHA-256, or SHA-512)"
+        )
         String fileHash,
 
         @NotNull(message = "severity is required (LOW, MEDIUM, HIGH, CRITICAL)")

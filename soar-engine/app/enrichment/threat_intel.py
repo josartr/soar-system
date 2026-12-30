@@ -197,6 +197,14 @@ class ThreatIntelService:
         file_verdict = None
         categories: list[str] = []
 
+        ipaddress.ip_address(ip_address)
+        safe_hash: Optional[str] = None
+        if file_hash:
+            candidate = file_hash.strip().lower()
+            if not all(c in "0123456789abcdef" for c in candidate) or not (32 <= len(candidate) <= 128):
+                raise ValueError("Invalid hexadecimal file_hash for Threat Intel lookup")
+            safe_hash = candidate
+
         async with httpx.AsyncClient(timeout=8.0) as client:
             if settings.abuseipdb_api_key:
                 resp = await client.get(
@@ -219,8 +227,8 @@ class ThreatIntelService:
 
             if settings.virustotal_api_key:
                 target_url = (
-                    f"https://www.virustotal.com/api/v3/files/{file_hash}"
-                    if file_hash
+                    f"https://www.virustotal.com/api/v3/files/{safe_hash}"
+                    if safe_hash
                     else f"https://www.virustotal.com/api/v3/ip_addresses/{ip_address}"
                 )
                 vt_resp = await client.get(

@@ -3,12 +3,14 @@ services:
     image: postgres:16-alpine
     container_name: soar-postgres
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-soar_db}
       POSTGRES_USER: ${POSTGRES_USER:-soar_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soar_secure_pass_change_me}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - soar_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,7 +19,7 @@ services:
       timeout: 5s
       retries: 10
     networks:
-      - soar-net
+      - soar-data-net
 
   ingest-api:
     build:
@@ -25,6 +27,8 @@ services:
       dockerfile: Dockerfile
     container_name: soar-ingest-api
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -34,6 +38,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-soar_secure_pass_change_me}
       SOAR_ENGINE_URL: http://soar-engine:8000
       SOAR_INTERNAL_API_KEY: ${SOAR_INTERNAL_API_KEY:-dev-soar-internal-key-change-in-prod}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      SOAR_PROTECTED_IPS: ${SOAR_PROTECTED_IPS:-127.0.0.1,::1,0.0.0.0,8.8.8.8,8.8.4.4,1.1.1.1}
     ports:
       - "${INGEST_API_PORT:-8080}:8080"
     healthcheck:
@@ -43,7 +49,8 @@ services:
       retries: 10
       start_period: 40s
     networks:
-      - soar-net
+      - soar-data-net
+      - soar-edge-net
 
   soar-engine:
     build:
@@ -51,12 +58,16 @@ services:
       dockerfile: Dockerfile
     container_name: soar-engine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       ingest-api:
         condition: service_healthy
     environment:
       INGEST_API_URL: http://ingest-api:8080
       SOAR_INTERNAL_API_KEY: ${SOAR_INTERNAL_API_KEY:-dev-soar-internal-key-change-in-prod}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      SOAR_PROTECTED_IPS: ${SOAR_PROTECTED_IPS:-127.0.0.1,::1,0.0.0.0,8.8.8.8,8.8.4.4,1.1.1.1}
       THREAT_INTEL_MODE: ${THREAT_INTEL_MODE:-mock}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
@@ -70,29 +81,38 @@ services:
     ports:
       - "${SOAR_ENGINE_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" || exit 1"]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\" || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 6
     networks:
-      - soar-net
+      - soar-edge-net
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
-        VITE_ENGINE_BASE_URL: ${VITE_ENGINE_BASE_URL:-http://localhost:8000}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+        VITE_ENGINE_BASE_URL: ${VITE_ENGINE_BASE_URL:-}
     container_name: soar-frontend
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       ingest-api:
         condition: service_healthy
+      soar-engine:
+        condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-5173}:80"
+      - "${FRONTEND_PORT:-5173}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
-      - soar-net
+      - soar-edge-net
 
   simulator:
     build:
@@ -100,6 +120,8 @@ services:
       dockerfile: Dockerfile
     container_name: soar-simulator
     profiles: ["simulator"]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       ingest-api:
         condition: service_healthy
@@ -107,14 +129,16 @@ services:
         condition: service_healthy
     environment:
       INGEST_API_URL: http://ingest-api:8080
-    command: ["--scenario", "all", "--interval", "1.5"]
+    command: ["--scenario", "all", "--interval", "1.0"]
     networks:
-      - soar-net
+      - soar-edge-net
 
 volumes:
   soar_pgdata:
   soar_containment:
 
 networks:
-  soar-net:
+  soar-data-net:
+    driver: bridge
+  soar-edge-net:
     driver: bridge

@@ -31,7 +31,11 @@ public class SoarEngineClient {
         this.internalApiKey = internalApiKey;
     }
 
-    @Async
+    public boolean isEngineEnabled() {
+        return engineEnabled;
+    }
+
+    @Async("soarTaskExecutor")
     public void dispatchIncidentAsync(Incident incident) {
         if (!engineEnabled) {
             log.debug("SOAR engine dispatch disabled; skipping incident {}", incident.getId());

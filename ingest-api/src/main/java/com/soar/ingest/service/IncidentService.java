@@ -9,13 +9,17 @@ import com.soar.ingest.model.Severity;
 import com.soar.ingest.repository.AuditLogRepository;
 import com.soar.ingest.repository.BlockedIpRepository;
 import com.soar.ingest.repository.IncidentRepository;
-import org.springframework.beans.factory.annotation.Value;
+import com.soar.ingest.security.ApiKeyValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,37 +28,39 @@ import java.util.UUID;
 @Service
 public class IncidentService {
 
+    private static final Logger log = LoggerFactory.getLogger(IncidentService.class);
+
     private final IncidentRepository incidentRepository;
     private final AuditLogRepository auditLogRepository;
     private final BlockedIpRepository blockedIpRepository;
     private final SoarEngineClient soarEngineClient;
-    private final String internalApiKey;
+    private final ApiKeyValidator apiKeyValidator;
 
     public IncidentService(
             IncidentRepository incidentRepository,
             AuditLogRepository auditLogRepository,
             BlockedIpRepository blockedIpRepository,
             SoarEngineClient soarEngineClient,
-            @Value("${soar.security.internal-api-key}") String internalApiKey
+            ApiKeyValidator apiKeyValidator
     ) {
         this.incidentRepository = incidentRepository;
         this.auditLogRepository = auditLogRepository;
         this.blockedIpRepository = blockedIpRepository;
         this.soarEngineClient = soarEngineClient;
-        this.internalApiKey = internalApiKey;
+        this.apiKeyValidator = apiKeyValidator;
     }
 
     @Transactional
     public IncidentResponse ingestAlert(AlertIngestRequest request) {
         Incident incident = new Incident();
-        incident.setSourceSystem(request.sourceSystem().trim().toUpperCase());
-        incident.setEventType(request.eventType().trim().toUpperCase());
-        incident.setSourceIp(request.sourceIp().trim());
-        incident.setTargetHost(request.targetHost());
-        incident.setFileHash(request.fileHash());
+        incident.setSourceSystem(sanitizeSingleLine(request.sourceSystem()).toUpperCase());
+        incident.setEventType(sanitizeSingleLine(request.eventType()).toUpperCase());
+        incident.setSourceIp(sanitizeSingleLine(request.sourceIp()));
+        incident.setTargetHost(normalizeOptional(request.targetHost()));
+        incident.setFileHash(normalizeOptional(request.fileHash()));
         incident.setSeverity(request.severity());
         incident.setStatus(IncidentStatus.OPEN);
-        incident.setRawLog(request.rawLog());
+        incident.setRawLog(normalizeOptional(request.rawLog()));
 
         Incident saved = incidentRepository.save(incident);
 
@@ -97,7 +103,7 @@ public class IncidentService {
 
     @Transactional
     public IncidentResponse applyEnrichment(UUID id, String apiKey, EnrichmentUpdateRequest request) {
-        validateInternalApiKey(apiKey);
+        apiKeyValidator.validate(apiKey);
 
         Incident incident = incidentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Incident not found: " + id));
@@ -115,7 +121,7 @@ public class IncidentService {
         Incident saved = incidentRepository.save(incident);
 
         String details = request.summaryNote() != null && !request.summaryNote().isBlank()
-                ? request.summaryNote()
+                ? sanitizeSingleLine(request.summaryNote())
                 : String.format("Playbook '%s' evaluated risk_score=%d -> status=%s",
                 request.playbookName(), request.riskScore(), request.status());
 
@@ -139,10 +145,12 @@ public class IncidentService {
         incident.setStatus(request.status());
         Incident saved = incidentRepository.save(incident);
 
-        String actor = (request.actor() == null || request.actor().isBlank()) ? "soc-analyst" : request.actor().trim();
+        String actor = (request.actor() == null || request.actor().isBlank())
+                ? "soc-analyst"
+                : sanitizeSingleLine(request.actor());
         String note = (request.note() == null || request.note().isBlank())
                 ? String.format("Status changed manually from %s to %s", previous, request.status())
-                : request.note().trim();
+                : sanitizeSingleLine(request.note());
 
         auditLogRepository.save(new AuditLog(
                 saved.getId(),
@@ -153,6 +161,47 @@ public class IncidentService {
 
         List<AuditLog> trail = auditLogRepository.findByIncidentIdOrderByCreatedAtAsc(id);
         return IncidentResponse.from(saved, trail);
+    }
+
+    @Transactional
+    public IncidentResponse reprocessIncident(UUID id) {
+        Incident incident = incidentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Incident not found: " + id));
+
+        auditLogRepository.save(new AuditLog(
+                incident.getId(),
+                "soc-analyst",
+                "REPROCESS_TRIGGERED",
+                "Manual SOAR orchestration re-evaluation requested"
+        ));
+
+        soarEngineClient.dispatchIncidentAsync(incident);
+
+        List<AuditLog> trail = auditLogRepository.findByIncidentIdOrderByCreatedAtAsc(id);
+        return IncidentResponse.from(incident, trail);
+    }
+
+    /**
+     * Resilience mechanism: periodically retries OPEN incidents that were not yet enriched
+     * (e.g., if soar-engine was restarting during initial alert burst).
+     */
+    @Scheduled(fixedDelayString = "${soar.engine.retry-open-ms:30000}")
+    @Transactional(readOnly = true)
+    public void retryPendingOpenIncidents() {
+        if (!soarEngineClient.isEngineEnabled()) {
+            return;
+        }
+        OffsetDateTime threshold = OffsetDateTime.now().minusSeconds(15);
+        List<Incident> pending = incidentRepository.findByStatusOrderByCreatedAtAsc(IncidentStatus.OPEN)
+                .stream()
+                .filter(i -> i.getRiskScore() == null && i.getCreatedAt() != null && i.getCreatedAt().isBefore(threshold))
+                .limit(10)
+                .toList();
+
+        for (Incident incident : pending) {
+            log.info("Retrying SOAR engine dispatch for pending OPEN incident {}", incident.getId());
+            soarEngineClient.dispatchIncidentAsync(incident);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -194,9 +243,17 @@ public class IncidentService {
         );
     }
 
-    public void validateInternalApiKey(String providedKey) {
-        if (providedKey == null || !providedKey.equals(internalApiKey)) {
-            throw new SecurityException("Invalid or missing X-API-Key header");
+    private static String sanitizeSingleLine(String input) {
+        if (input == null) {
+            return "";
         }
+        return input.replace('\r', ' ').replace('\n', ' ').replace('\0', ' ').trim();
+    }
+
+    private static String normalizeOptional(String input) {
+        if (input == null || input.isBlank()) {
+            return null;
+        }
+        return sanitizeSingleLine(input);
     }
 }

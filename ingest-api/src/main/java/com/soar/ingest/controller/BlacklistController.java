@@ -33,9 +33,15 @@ public class BlacklistController {
     }
 
     @PostMapping
-    @Operation(summary = "Block an IP address", description = "Adds or refreshes an IP address in the containment blocklist.")
-    public ResponseEntity<BlockedIp> blockIp(@Valid @RequestBody BlockIpRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(blacklistService.blockIp(request));
+    @Operation(
+            summary = "Block an IP address (Internal SOAR Action)",
+            description = "Protected by X-API-Key and Anti-Self-DoS guardrails. Adds or refreshes an IP address in the containment blocklist."
+    )
+    public ResponseEntity<BlockedIp> blockIp(
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
+            @Valid @RequestBody BlockIpRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(blacklistService.blockIp(apiKey, request));
     }
 
     @DeleteMapping("/{id}")

@@ -71,6 +71,18 @@ SCENARIOS = {
             "rawLog": "sshd[4102]: Failed password for devops from 10.0.12.40 port 49112 ssh2 (3 attempts)",
         },
     },
+    "anti_self_dos": {
+        "label": "Spoofed Critical DNS IP 8.8.8.8 + EICAR Hash (Expected: CONTAINED + block_ip SKIPPED_PROTECTED)",
+        "payload": {
+            "sourceSystem": "EDR",
+            "eventType": "MALWARE_DETECTED",
+            "sourceIp": "8.8.8.8",
+            "targetHost": "dns-relay-01",
+            "fileHash": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+            "severity": "CRITICAL",
+            "rawLog": "Spoofed source IP 8.8.8.8 with EICAR SHA-256 attempting DNS self-blackhole",
+        },
+    },
 }
 
 
